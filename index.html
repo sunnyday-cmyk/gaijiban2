@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>掲示板</title>
+<style>
+  body { 
+    font-family: Arial, sans-serif; 
+    margin: 20px; 
+    background: #1a1a1a; 
+    color: #fff; 
+  }
+  .board { 
+    max-width: 600px; 
+    margin: auto; 
+    background: #ff9900; 
+    padding: 20px; 
+    border-radius: 10px; 
+    box-shadow: 0 0 10px #cc6600; 
+    color: #000; 
+  }
+  input, textarea { 
+    width: 100%; 
+    margin-bottom: 10px; 
+    padding: 8px; 
+    border-radius: 5px; 
+    border: 1px solid #cc6600; 
+    background: #fff; 
+    color: #000; 
+  }
+  button { 
+    padding: 8px 16px; 
+    border: none; 
+    border-radius: 5px; 
+    background: #cc6600; 
+    color: #fff; 
+    cursor: pointer; 
+    margin-top: 5px;
+  }
+  button:hover { 
+    background: #993300; 
+  }
+  .post, .reply { 
+    border-bottom: 1px solid #fff; 
+    padding: 10px 0; 
+  }
+  .post strong, .reply strong { 
+    display: block; 
+    margin-bottom: 5px; 
+  }
+  .reply-container { 
+    margin-left: 20px; 
+    background: #ffd699; 
+    padding: 5px; 
+    border-radius: 5px;
+    color: #000;
+  }
+  .reply-container textarea { margin-bottom: 5px; }
+</style>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+</head>
+<body>
+
+<div class="board">
+  <h2>掲示板</h2>
+  <input type="text" id="name" placeholder="名前">
+  <textarea id="message" placeholder="メッセージ"></textarea>
+  <button onclick="postMessage()">投稿</button>
+
+  <div id="posts"></div>
+</div>
+
+<script>
+
+const firebaseConfig = {
+    apiKey: "AIzaSyB4ZbZyg6TIF-Lp08TdDlG8-Ni1bjxXbHU",
+    authDomain: "solaris-d14d1.firebaseapp.com",
+    projectId: "solaris-d14d1",
+    storageBucket: "solaris-d14d1.firebasestorage.app",
+    messagingSenderId: "1009563247076",
+    appId: "1:1009563247076:web:8aa9c568769ee6e67827f1"
+  };
+
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+
+function postMessage() {
+    const name = document.getElementById('name').value.trim();
+    const message = document.getElementById('message').value.trim();
+
+    if (!name || !message) {
+        alert('名前とメッセージを入力してください');
+        return;
+    }
+
+    db.collection('posts').add({
+        name: name,
+        message: message,
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    }).then(() => {
+        document.getElementById('name').value = '';
+        document.getElementById('message').value = '';
+    }).catch(error => {
+        console.error("投稿エラー:", error);
+    });
+}
+
+
+function postReply(postId, nameInput, messageInput) {
+    const name = nameInput.value.trim();
+    const message = messageInput.value.trim();
+
+    if (!name || !message) {
+        alert('名前とメッセージを入力してください');
+        return;
+    }
+
+    db.collection('posts').doc(postId).collection('replies').add({
+        name: name,
+        message: message,
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    }).then(() => {
+        nameInput.value = '';
+        messageInput.value = '';
+    }).catch(error => {
+        console.error("返信エラー:", error);
+    });
+}
+
+
+const postsDiv = document.getElementById('posts');
+
+db.collection('posts').orderBy('timestamp', 'desc')
+  .onSnapshot(snapshot => {
+    postsDiv.innerHTML = '';
+    snapshot.forEach(doc => {
+      const data = doc.data();
+      const postDiv = document.createElement('div');
+      postDiv.className = 'post';
+      postDiv.innerHTML = `<strong>${data.name}</strong>${data.message}`;
+
+      // 返信フォーム
+      const replyContainer = document.createElement('div');
+      replyContainer.className = 'reply-container';
+      replyContainer.innerHTML = `
+        <input type="text" placeholder="名前">
+        <textarea placeholder="返信"></textarea>
+        <button>返信</button>
+        <div class="replies"></div>
+      `;
+      postDiv.appendChild(replyContainer);
+
+      const replyBtn = replyContainer.querySelector('button');
+      const nameInput = replyContainer.querySelector('input');
+      const messageInput = replyContainer.querySelector('textarea');
+      replyBtn.addEventListener('click', () => postReply(doc.id, nameInput, messageInput));
+
+      // 返信を表示
+      const repliesDiv = replyContainer.querySelector('.replies');
+      db.collection('posts').doc(doc.id).collection('replies').orderBy('timestamp', 'asc')
+        .onSnapshot(replySnap => {
+          repliesDiv.innerHTML = '';
+          replySnap.forEach(replyDoc => {
+            const replyData = replyDoc.data();
+            const replyDiv = document.createElement('div');
+            replyDiv.className = 'reply';
+            replyDiv.textContent = `${replyData.name}: ${replyData.message}`;
+            repliesDiv.appendChild(replyDiv);
+          });
+        });
+
+      postsDiv.appendChild(postDiv);
+    });
+});
+</script>
+
+</body>
+</html>
